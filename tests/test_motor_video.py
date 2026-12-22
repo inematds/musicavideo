@@ -18,3 +18,12 @@ def test_variavel_manda(tmp_path, monkeypatch):
 def test_sem_variavel_ou_pela_metade_vale_o_padrao(tmp_path, monkeypatch):
     assert _env(tmp_path, monkeypatch, "X=1\n") == planner.MOTORES_DEFAULT["clipe"]
     assert _env(tmp_path, monkeypatch, "INEMA_VIDEO_MOTOR=kling\nINEMA_VIDEO_MODELO=\n") == planner.MOTORES_DEFAULT["clipe"]
+
+
+def test_o_plano_escrito_pela_ia_nao_troca_o_motor(tmp_path, monkeypatch):
+    _env(tmp_path, monkeypatch, "INEMA_VIDEO_MOTOR=agnes\nINEMA_VIDEO_MODELO=agnes-video-2.5-flash\n")
+    plano = {"clipe": {"motor": "kling:kling-v2_6"}}
+    assert planner._impor_deterministicos(plano, "s", "x", {})["clipe"]["motor"] == "agnes:agnes-video-2.5-flash"
+    plano = {"clipe": {"motor": "agnes:x"}}
+    pedido = {"motor": {"clipe": "kling:kling-v2_6"}}
+    assert planner._impor_deterministicos(plano, "s", "x", pedido)["clipe"]["motor"] == "kling:kling-v2_6"

@@ -42,7 +42,7 @@ MOTORES_DEFAULT = {"musica": "kie:suno-v4.5",
                    "clipe": "agnes:agnes-video-2.5-flash"}   # v2.0 saiu da API em 2026-10-13 (503 no channel)
 
 
-def _motor_video() -> str:
+def _motor_video(so_definido: bool = False) -> str | None:
     """Quem gera o vídeo é a variável central (Nei, 22/12/2026): INEMA_VIDEO_MOTOR e INEMA_VIDEO_MODELO, no ambiente ou no
     ~/.config/inema/modelos.env (painel do exb). Sem elas, o padrão acima. `--motor clipe=` continua vencendo."""
     v = {}
@@ -52,7 +52,9 @@ def _motor_video() -> str:
     except OSError:
         pass
     motor, modelo = [(os.environ.get(k) or v.get(k) or "").strip() for k in ("INEMA_VIDEO_MOTOR", "INEMA_VIDEO_MODELO")]
-    return f"{motor}:{modelo}" if motor and modelo else MOTORES_DEFAULT["clipe"]
+    if motor and modelo:
+        return f"{motor}:{modelo}"
+    return None if so_definido else MOTORES_DEFAULT["clipe"]
 
 
 def derivar_slug(solicitacao: str, outdir: Path) -> str:
@@ -388,6 +390,8 @@ def _impor_deterministicos(plano: dict, slug: str, solicitacao: str, opts: dict)
                   "solicitacao": solicitacao, "pesquisa": bool(opts.get("pesquisa_md"))})
     for parte, motor in {**MOTORES_DEFAULT, "clipe": _motor_video()}.items():
         plano.setdefault(parte, {}).setdefault("motor", motor)
+    if _motor_video(so_definido=True):   # a variável central manda: o modelo que escreve o plano não troca quem gera (e gasta)
+        plano["clipe"]["motor"] = _motor_video()
     for parte, motor in (opts.get("motor") or {}).items():
         plano[parte]["motor"] = motor
     # IDIOMA PEDIDO manda, e manda por último: o `setdefault` de pt-BR abaixo
