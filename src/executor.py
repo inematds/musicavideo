@@ -1,5 +1,6 @@
 """Fase 2: executa as partes aprovadas. Falha de uma parte não derruba as outras."""
 import json
+import math
 import re
 import shutil
 from pathlib import Path
@@ -90,19 +91,15 @@ def _reserva_do_clipe(p: str, plano: dict, reg: dict) -> str | None:
     return reserva
 
 
-def _params_reserva(reserva: str, pars: dict, w: Path) -> dict:
-    """Os mesmos tempos do principal: os shots já prontos ficam com a duração que têm. Só os que faltam vão para inteiros de
-    4 a 12 s quando a reserva é a Agnes 2.5, sem mudar a soma: é ela que casa o clipe com a música."""
+def _params_reserva(reserva: str, pars: dict) -> dict:
+    """Os mesmos tempos do principal, para o clipe continuar casado com a música. A Agnes 2.5 só gera inteiros de 4 a 12 s:
+    pede o inteiro de cima e o shot é ajustado ao tempo do plano (`duracao_final_s`)."""
     dec = [dict(s) for s in pars.get("decupagem") or []]
     if "2.5-flash" in reserva:
-        from src.planner import retimar_decupagem_para
-
-        def pronto(s):
-            arq = w / "raw" / f"shot-{s['n']:02d}.mp4"
-            return arq.exists() and arq.stat().st_size > 10_000
-        faltam = [s for s in dec if not pronto(s)]
-        novos = {s["n"]: s for s in retimar_decupagem_para(faltam, sum(float(s.get("duracao_s") or 0) for s in faltam))}
-        dec = [novos.get(s["n"], s) for s in dec]
+        for s in dec:
+            alvo = float(s.get("duracao_s") or 5)
+            s["duracao_s"] = min(12, max(4, math.ceil(alvo)))
+            s["duracao_final_s"] = alvo
     return {**pars, "decupagem": dec}
 
 
@@ -117,14 +114,14 @@ def _gerar(p: str, plano: dict, prov, modelo: dict, pars: dict, w: Path, reg: di
         if not reserva:
             raise
         # Kling → Kling: só com recusa ou falha CONFIRMADA. Um pedido sem resposta pode concluir no site, e refazer cobraria duas vezes.
-        if principal.startswith("kling:") and reserva.startswith("kling:") and not fora \
-                and not ("kling recusou" in str(e) or " falhou: " in str(e)):
+        from providers.kling import falha_confirmada
+        if principal.startswith("kling:") and reserva.startswith("kling:") and not fora and not falha_confirmada(e):
             raise ProviderError(f"{e} — não usei a reserva {reserva}: o pedido pode ter sido aceito e o crédito sairia duas vezes") from e
         gasta = " (gasta crédito da assinatura)" if reserva.startswith("kling:") else ""
         print(f"clipe: {principal} falhou ({str(e)[:200]}); usando a reserva definida: {reserva}{gasta}", flush=True)
         prov_r, modelo_r = resolver_motor(reg, reserva)
         try:
-            r = prov_r.gerar(modelo_r["id"], _params_reserva(reserva, pars, w), w)
+            r = prov_r.gerar(modelo_r["id"], _params_reserva(reserva, pars), w)
         except ProviderError as e2:
             raise ProviderError(f"{principal} falhou ({str(e)[:200]}) e a reserva {reserva} também: {e2}") from e2
         r.meta = {**r.meta, "motor_reserva": reserva, "falha_principal": str(e)[:300]}

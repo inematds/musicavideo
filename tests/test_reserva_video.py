@@ -50,14 +50,41 @@ def test_kling_para_kling_so_com_falha_confirmada(plano_ok, tmp_path, erro, usa)
     assert len(b.pedidos) == int(usa)
 
 
-def test_a_reserva_mantem_a_duracao_total(tmp_path):
+def test_a_reserva_mantem_o_tempo_de_cada_shot():
+    dec = [{"n": n, "duracao_s": d} for n, d in ((1, 3), (2, 6.5), (3, 14))]
+    k = executor._params_reserva("kling:kling-v2_6", {"decupagem": dec})["decupagem"]
+    assert k == dec
+    a = executor._params_reserva("agnes:agnes-video-2.5-flash", {"decupagem": dec})["decupagem"]
+    assert [(s["duracao_s"], s["duracao_final_s"]) for s in a] == [(4, 3), (7, 6.5), (12, 14)]
+
+
+def test_agnes_corta_no_tempo_do_plano(tmp_path, monkeypatch):
+    from providers import agnes
+    from src.recorte import duracao
     (tmp_path / "raw").mkdir()
-    (tmp_path / "raw/shot-01.mp4").write_bytes(b"x" * 20_000)
-    dec = [{"n": 1, "duracao_s": 3}, {"n": 2, "duracao_s": 6.5}, {"n": 3, "duracao_s": 5.5}]
-    dur = lambda r: [s["duracao_s"] for s in executor._params_reserva(r, {"decupagem": dec}, tmp_path)["decupagem"]]
-    assert dur("kling:kling-v2_6") == [3, 6.5, 5.5]
-    d = dur("agnes:agnes-video-2.5-flash")
-    assert d[0] == 3 and sum(d) == 15 and all(isinstance(x, int) for x in d[1:])
+
+    def baixa(url, alvo):
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x180:r=24:d=4", "-pix_fmt", "yuv420p", str(alvo)], check=True)
+        return alvo
+    monkeypatch.setattr(agnes, "baixar", baixa)
+    monkeypatch.setattr(agnes, "http_json", lambda url, metodo="GET", *a, **k: {"id": "1"} if metodo == "POST" else {"status": "completed", "url": "u"})
+    monkeypatch.setattr(agnes, "url_do_video", lambda st: "u")
+    monkeypatch.setattr(agnes.Agnes, "_headers", lambda self: {})
+    arq = agnes.Agnes({"modelos": []})._um_shot("a door", {"n": 1, "duracao_s": 4, "duracao_final_s": 3}, "1312", "736", tmp_path)
+    assert abs(duracao(arq) - 3) < 0.15
+
+
+def test_kling_nao_repaga_download_quebrado(tmp_path, monkeypatch):
+    from providers import kling
+    pedidos = []
+
+    def shot(self, modelo, s, params, w):
+        pedidos.append(s["prompt"])
+        raise ProviderError("download falhou em https://x: timeout")
+    monkeypatch.setattr(kling.Kling, "_um_shot", shot)
+    with pytest.raises(ProviderError):
+        kling.Kling({"modelos": []}).gerar("m", {"decupagem": [{"n": 1, "prompt": "a", "prompt_alt": "b"}]}, tmp_path)
+    assert pedidos == ["a"]
 
 
 def test_variavel_repetida_vale_a_ultima(tmp_path, monkeypatch):

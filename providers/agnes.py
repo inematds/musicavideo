@@ -443,7 +443,11 @@ class Agnes(Provider):
                 if not url:
                     raise ProviderError(
                         f"agnes: shot {shot['n']} completou sem url: {str(st)[:200]}")
-                return baixar(url, workdir / "raw" / f"shot-{shot['n']:02d}.mp4")
+                arq = baixar(url, workdir / "raw" / f"shot-{shot['n']:02d}.mp4")
+                if shot.get("duracao_final_s"):   # reserva do clipe: volta ao tempo do plano (a Agnes só entrega inteiros de 4 a 12)
+                    from providers.kling import ajustar_duracao
+                    ajustar_duracao(arq, float(shot["duracao_final_s"]))
+                return arq
             if st.get("status") == "failed":
                 raise ProviderError(f"agnes: shot {shot['n']} failed: {st.get('error', '')}")
             time.sleep(10)

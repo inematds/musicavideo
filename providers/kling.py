@@ -15,6 +15,7 @@ Quatro fatos medidos que moram aqui:
 4. **As URLs de resultado expiram em 24 h** — baixar na hora.
 """
 import json
+import re
 import os
 import subprocess
 import tempfile
@@ -128,6 +129,12 @@ def ajustar_duracao(arq: Path, alvo_s: float) -> Path:
     return arq
 
 
+def falha_confirmada(e: Exception) -> bool:
+    """O Kling recusou o pedido ou disse que a tarefa falhou. Tempo esgotado, CLI travado ou download quebrado NÃO entram: a
+    geração pode ter saído, e pedir de novo cobraria duas vezes."""
+    return bool(re.match(r"kling recusou|kling: shot \d+ falhou:", str(e)))
+
+
 class Kling(Provider):
     nome = "kling"
 
@@ -203,7 +210,7 @@ class Kling(Provider):
             except ProviderError as e:
                 # sem retry automático: cada job é cobrado. Só o plano B, que
                 # você aprovou, tem direito a uma segunda submissão.
-                if shot.get("prompt_alt") and ("recusou" in str(e) or "falhou" in str(e)):
+                if shot.get("prompt_alt") and falha_confirmada(e):
                     print(f"kling: shot {shot['n']} recusado — tentando o prompt_alt")
                     alt = dict(shot, prompt=shot["prompt_alt"])
                     arq, gasto = self._um_shot(modelo, alt, params, workdir)
