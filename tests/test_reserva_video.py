@@ -26,7 +26,45 @@ def _roda(plano_ok, tmp_path, monkeypatch, reserva, a, k):
     monkeypatch.setenv("INEMA_VIDEO_RESERVA", reserva)
     plano_ok["clipe"]["motor"] = "agnes:v"
     reg = {"agnes:v": {"provider": a, "modelo": {"id": "v"}}, "kling:k": {"provider": k, "modelo": {"id": "k"}}}
-    return executor._gerar("clipe", plano_ok, a, {"id": "v"}, {"decupagem": []}, tmp_path, reg)
+    res = executor._reserva_do_clipe("clipe", plano_ok, reg)
+    return executor._gerar("clipe", plano_ok, a, {"id": "v"}, {"decupagem": []}, tmp_path, reg, res, "" if a.ok else "sem login")
+
+
+def test_principal_fora_do_ar_usa_a_reserva(plano_ok, tmp_path, monkeypatch):
+    a, k = Falso(ok=False), Falso()
+    assert _roda(plano_ok, tmp_path, monkeypatch, "kling:k", a, k).meta["falha_principal"] == "sem login"
+    assert a.pedidos == []
+
+
+@pytest.mark.parametrize("erro,usa", [("kling: tempo esgotado (30 min) no shot 1", False), ("kling: CLI travou (>900s)", False),
+                                      ("kling recusou: x", True), ("kling: shot 1 falhou: {}", True)])
+def test_kling_para_kling_so_com_falha_confirmada(plano_ok, tmp_path, erro, usa):
+    a, b = Falso(erro), Falso()
+    plano_ok["clipe"]["motor"] = "kling:a"
+    reg = {"kling:b": {"provider": b, "modelo": {"id": "b"}}}
+    if usa:
+        executor._gerar("clipe", plano_ok, a, {"id": "a"}, {"decupagem": []}, tmp_path, reg, "kling:b")
+    else:
+        with pytest.raises(ProviderError, match="duas vezes"):
+            executor._gerar("clipe", plano_ok, a, {"id": "a"}, {"decupagem": []}, tmp_path, reg, "kling:b")
+    assert len(b.pedidos) == int(usa)
+
+
+def test_a_reserva_mantem_a_duracao_total(tmp_path):
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw/shot-01.mp4").write_bytes(b"x" * 20_000)
+    dec = [{"n": 1, "duracao_s": 3}, {"n": 2, "duracao_s": 6.5}, {"n": 3, "duracao_s": 5.5}]
+    dur = lambda r: [s["duracao_s"] for s in executor._params_reserva(r, {"decupagem": dec}, tmp_path)["decupagem"]]
+    assert dur("kling:kling-v2_6") == [3, 6.5, 5.5]
+    d = dur("agnes:agnes-video-2.5-flash")
+    assert d[0] == 3 and sum(d) == 15 and all(isinstance(x, int) for x in d[1:])
+
+
+def test_variavel_repetida_vale_a_ultima(tmp_path, monkeypatch):
+    from src.planner import reserva_video
+    arq = tmp_path / "m.env"; arq.write_text("INEMA_VIDEO_RESERVA=kling:k\nINEMA_VIDEO_RESERVA=\n")
+    monkeypatch.setenv("INEMA_MODELOS_ENV", str(arq)); monkeypatch.delenv("INEMA_VIDEO_RESERVA", raising=False)
+    assert reserva_video() is None
 
 
 def test_sem_reserva_a_falha_sobe(plano_ok, tmp_path, monkeypatch):

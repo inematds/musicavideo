@@ -77,31 +77,54 @@ def _params_de(plano: dict, parte: str) -> dict:
     return p
 
 
-def _gerar(p: str, plano: dict, prov, modelo: dict, pars: dict, w: Path, reg: dict):
-    """Gera a parte; no clipe, se o principal falhar, usa a reserva DEFINIDA (INEMA_VIDEO_RESERVA). Sem reserva, a falha sobe.
-    Os shots já prontos ficam: a reserva só gera os que faltam."""
-    if p != "clipe":
-        return prov.gerar(modelo["id"], pars, w)
+def _reserva_do_clipe(p: str, plano: dict, reg: dict) -> str | None:
+    """A reserva DEFINIDA (INEMA_VIDEO_RESERVA), se for outro motor e estiver no ar. Nome errado levanta antes de gastar."""
     from src.planner import reserva_video
-    reserva, principal = reserva_video(), plano["clipe"]["motor"]
-    if reserva == principal:
-        reserva = None
-    if reserva:
-        prov_r, modelo_r = resolver_motor(reg, reserva)   # nome errado aparece antes de gastar
-        ok, motivo = prov_r.disponivel()
-        if not ok:
-            print(f"clipe: a reserva {reserva} não está disponível ({motivo}); se {principal} falhar, para")
-            reserva = None
+    reserva = reserva_video() if p == "clipe" else None
+    if not reserva or reserva == plano["clipe"]["motor"]:
+        return None
+    ok, motivo = resolver_motor(reg, reserva)[0].disponivel()
+    if not ok:
+        print(f"clipe: a reserva {reserva} não está disponível ({motivo}); se o principal falhar, para")
+        return None
+    return reserva
+
+
+def _params_reserva(reserva: str, pars: dict, w: Path) -> dict:
+    """Os mesmos tempos do principal: os shots já prontos ficam com a duração que têm. Só os que faltam vão para inteiros de
+    4 a 12 s quando a reserva é a Agnes 2.5, sem mudar a soma: é ela que casa o clipe com a música."""
+    dec = [dict(s) for s in pars.get("decupagem") or []]
+    if "2.5-flash" in reserva:
+        from src.planner import retimar_decupagem_para
+
+        def pronto(s):
+            arq = w / "raw" / f"shot-{s['n']:02d}.mp4"
+            return arq.exists() and arq.stat().st_size > 10_000
+        faltam = [s for s in dec if not pronto(s)]
+        novos = {s["n"]: s for s in retimar_decupagem_para(faltam, sum(float(s.get("duracao_s") or 0) for s in faltam))}
+        dec = [novos.get(s["n"], s) for s in dec]
+    return {**pars, "decupagem": dec}
+
+
+def _gerar(p: str, plano: dict, prov, modelo: dict, pars: dict, w: Path, reg: dict, reserva: str | None = None, fora: str = ""):
+    """Gera a parte; no clipe, se o principal falhar (ou estiver `fora` do ar), usa a reserva. Sem reserva, a falha sobe."""
+    principal = plano[p]["motor"]
     try:
+        if fora:
+            raise ProviderError(fora)
         return prov.gerar(modelo["id"], {**pars, "tem_reserva": True} if reserva else pars, w)
     except ProviderError as e:
         if not reserva:
             raise
+        # Kling → Kling: só com recusa ou falha CONFIRMADA. Um pedido sem resposta pode concluir no site, e refazer cobraria duas vezes.
+        if principal.startswith("kling:") and reserva.startswith("kling:") and not fora \
+                and not ("kling recusou" in str(e) or " falhou: " in str(e)):
+            raise ProviderError(f"{e} — não usei a reserva {reserva}: o pedido pode ter sido aceito e o crédito sairia duas vezes") from e
         gasta = " (gasta crédito da assinatura)" if reserva.startswith("kling:") else ""
         print(f"clipe: {principal} falhou ({str(e)[:200]}); usando a reserva definida: {reserva}{gasta}", flush=True)
-        plano_r = {**plano, "clipe": {**plano["clipe"], "motor": reserva}}
+        prov_r, modelo_r = resolver_motor(reg, reserva)
         try:
-            r = prov_r.gerar(modelo_r["id"], _params_de(plano_r, p), w)
+            r = prov_r.gerar(modelo_r["id"], _params_reserva(reserva, pars, w), w)
         except ProviderError as e2:
             raise ProviderError(f"{principal} falhou ({str(e)[:200]}) e a reserva {reserva} também: {e2}") from e2
         r.meta = {**r.meta, "motor_reserva": reserva, "falha_principal": str(e)[:300]}
@@ -408,7 +431,8 @@ def faz(outdir, slug, partes=None, sim=False, telegram=False,
     for p in partes:
         prov, modelo = resolver_motor(reg, plano[p]["motor"])
         ok, motivo = prov.disponivel()
-        if not ok:
+        reserva = _reserva_do_clipe(p, plano, reg)
+        if not ok and not reserva:
             transicao(estado, p, "faz")
             transicao(estado, p, "erro", motor=plano[p]["motor"], msg=motivo)
             salvar_estado(w, estado)
@@ -436,7 +460,7 @@ def faz(outdir, slug, partes=None, sim=False, telegram=False,
             pars = _params_de(plano, p)
             if era_erro:
                 pars["retry"] = True   # provider pode reaproveitar geração já paga
-            r = _gerar(p, plano, prov, modelo, pars, w, reg)
+            r = _gerar(p, plano, prov, modelo, pars, w, reg, reserva, "" if ok else motivo)
             if p == "clipe":
                 r = _montar_com_a_faixa(w, r, plano)
             elif p == "capa":

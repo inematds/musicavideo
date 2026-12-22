@@ -66,7 +66,7 @@ def reserva_video() -> str | None:
         return os.environ[nome].strip() or None
     try:
         arq = Path(os.environ.get("INEMA_MODELOS_ENV") or Path.home() / ".config/inema/modelos.env")
-        return next((l.split("=", 1)[1].strip() for l in arq.read_text().splitlines() if l.startswith(nome + "=")), "") or None
+        return next((l.split("=", 1)[1].strip() for l in reversed(arq.read_text().splitlines()) if l.startswith(nome + "=")), "") or None
     except OSError:
         return None
 
