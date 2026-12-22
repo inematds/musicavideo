@@ -505,3 +505,20 @@ def test_faixa_pronta_recusa_mvd_ambiguo(tmp_path):
     assert "Use o slug" in msg
     # pelo slug continua funcionando, sem ambiguidade
     assert R("gold-on-the-water:2", tmp_path) == str(tmp_path / "gold-on-the-water/faixa-2.mp3")
+
+
+def test_json_torto_ganha_segunda_chance(outdir, plano_ok):
+    """MVD#179: uma vírgula a mais na resposta e o plano inteiro morria."""
+    pedidos = []
+
+    def llm(prompt):
+        pedidos.append(prompt)
+        return '{"titulo": "x",,}' if len(pedidos) == 1 else json.dumps(plano_ok)
+    gerar_plano("um assunto qualquer", "s-torto", {}, outdir, chamar_llm=llm)
+    assert len(pedidos) == 2 and "NÃO ERA UM JSON VÁLIDO" in pedidos[1]
+    assert (outdir / "s-torto" / "plano.json").exists()
+
+
+def test_json_torto_duas_vezes_erra(outdir):
+    with pytest.raises(ValueError):
+        gerar_plano("um assunto qualquer", "s-torto-2", {}, outdir, chamar_llm=lambda p: "nada aqui")

@@ -97,3 +97,27 @@ def test_params_do_clipe_v20_nao_reescala(monkeypatch):
     decup = [{"n": 1, "duracao_s": 3}, {"n": 2, "duracao_s": 15}]
     plano = {"clipe": {"motor": "agnes:agnes-video-v2.0", "decupagem": decup}}
     assert [s["duracao_s"] for s in ex._params_de(plano, "clipe")["decupagem"]] == [3, 15]
+
+
+def test_reajuste_que_falha_tenta_de_novo_e_avisa(tmp_path, monkeypatch, capsys):
+    """A falha seguia calada com a decupagem velha, e a música saía cortada."""
+    from src import executor
+    from src.montagem import _ffprobe_duracao  # noqa: F401 — o módulo precisa existir
+    (tmp_path / "faixa-1.mp3").write_bytes(b"x")
+    plano = {"clipe": {"decupagem": [{"n": 1, "duracao_s": 5}]}}
+    estado = {"partes": {"musica": {"estado": "pronto", "artefato": "faixa-1.mp3"}}}
+    vezes = []
+
+    def falha(*a, **k):
+        vezes.append(1)
+        raise ValueError("JSON torto")
+    monkeypatch.setattr("src.montagem._ffprobe_duracao", lambda f: 235.0)
+    monkeypatch.setattr(executor, "_medir_nucleo", lambda w, f: None)
+    monkeypatch.setattr("src.planner.reajustar_decupagem", falha)
+    assert executor._reajustar_pela_faixa(tmp_path, plano, estado) is plano
+    saida = capsys.readouterr().out
+    assert len(vezes) == 2 and "toca inteira mesmo assim" in saida
+
+    monkeypatch.setattr("src.planner.reajustar_decupagem",
+                        lambda *a, **k: vezes.append(1) or (falha() if len(vezes) == 3 else {"novo": True}))
+    assert executor._reajustar_pela_faixa(tmp_path, plano, estado) == {"novo": True}

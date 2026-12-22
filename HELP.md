@@ -249,7 +249,7 @@ cada fase aceita as suas, e o bot as lista junto com o material:
 | clipe | `ritmo variado\|dinamico\|calmo` | recorta o que já existe | **zero**, ~19s |
 | clipe | `correcao <instrução>` | reescreve a decupagem e regera | o clipe inteiro |
 
-`a`/`b` e `ritmo` não refazem nada: as duas faixas já ganharam o MESMO vídeo em
+`a`/`b` e `ritmo` não refazem nada: cada faixa já ganhou a sua montagem em
 `montar_todas`, e o `recorta` reusa os shots do disco. As outras devolvem a fase
 para a fila e o portão reabre com o material novo.
 
@@ -268,7 +268,7 @@ rostos` chega como uma instrução, não como flags que o bot tentou entender.
 
 Duas faixas: o Suno entrega duas e as DUAS aparecem no portão da música (a
 segunda vem do campo `musica_alt` do recibo). Escolher entre elas é `a` ou `b`,
-e não custa nada — o clipe das duas é o mesmo vídeo.
+e não custa nada: os dois clipes já estão montados, com os mesmos planos.
 
 ## TEMPLATES
 

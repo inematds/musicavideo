@@ -44,7 +44,7 @@ _TRANSICOES = {  # (estado_atual, evento) -> novo_estado
     # `TransicaoInvalida` — o estado não previa que o dono revisa DEPOIS.
     ("pronto", "reprova"): "aprovado",
     # ESCOLHER a faixa depois de pronto (`aprova <slug> musica --faixa 2`): o
-    # Suno entrega duas, as duas ganham o mesmo vídeo (`montar_todas`) e
+    # Suno entrega duas, cada uma já tem o seu clipe (`montar_todas`) e
     # escolher é só reapontar `clipe.mp4` — sem re-render e sem custo. Não muda
     # de estado: já estava pronto e continua pronto.
     ("pronto", "aprova"): "pronto",

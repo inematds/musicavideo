@@ -145,11 +145,17 @@ def _reajustar_pela_faixa(w: Path, plano: dict, estado: dict) -> dict:
     nucleo = _medir_nucleo(w, faixa)
     if not precisa_reajuste(plano, dur):
         return plano
-    try:
-        return reajustar_decupagem(w, dur, nucleo=nucleo)
-    except (ValueError, RuntimeError) as e:
-        print(f"clipe: não deu pra reajustar a decupagem ({e}) — seguindo com a atual")
-        return plano
+    # Uma segunda chance: quem responde é um modelo, e a falha comum é um JSON torto
+    # ou uma decupagem curta demais. Antes a primeira falha seguia calada com o plano
+    # velho, e 5 das 6 aprovadas que mais perdem música vieram daí.
+    for tentativa in (1, 2):
+        try:
+            return reajustar_decupagem(w, dur, nucleo=nucleo)
+        except (ValueError, RuntimeError) as e:
+            print(f"clipe: não deu pra reajustar a decupagem ({e}) — tentativa {tentativa} de 2")
+    print(f"clipe: seguindo com a decupagem atual. A música ({dur:.0f}s) toca inteira mesmo assim: "
+          f"a montagem repete planos para cobrir o que faltar")
+    return plano
 
 
 def _medir_nucleo(w: Path, faixa: Path) -> dict | None:
@@ -192,8 +198,8 @@ def faixa_aprovada(w: Path, estado: dict | None = None) -> Path | None:
 
 
 def _montar_com_a_faixa(w: Path, r, plano: dict):
-    """Um clipe sem a música é só um vídeo. Cada faixa vira uma versão do MESMO
-    vídeo — o Suno entrega duas e você só descobre qual serve ouvindo as duas."""
+    """Um clipe sem a música é só um vídeo. Cada faixa ganha a sua montagem dos mesmos
+    planos — o Suno entrega duas e você só descobre qual serve ouvindo as duas."""
     from src.montagem import montar_todas, faixas_existentes, MontagemError
     if not faixas_existentes(w):
         print("clipe: nenhuma faixa ainda — clipe fica com o áudio dos shots. "

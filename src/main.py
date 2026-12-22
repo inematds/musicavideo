@@ -219,7 +219,7 @@ def _cmd_recorta(args) -> int:
     import json
     import os
     import sys
-    from src.montagem import montar_todas
+    from src.montagem import MontagemError, _ffprobe_duracao, faixas_existentes, montar_todas
     from src.planner import _parse_opts
     from src.recorte import INTENSIDADE, RecorteError, recortar
     livres, opts = _parse_opts(args)
@@ -227,18 +227,18 @@ def _cmd_recorta(args) -> int:
         print("uso: recorta <slug> [--ritmo variado|dinamico|calmo]", file=sys.stderr)
         return 1
     w = out_dir() / livres[0]
-    shots = sorted((w / "raw").glob("shot-*.mp4"))
+    from src.encaixe import secao_do_shot, shots_de
+    shots = shots_de(w)
     if not shots:
         print(f"erro: sem shots em {w / 'raw'} — o recorte reaproveita o que já foi gerado",
               file=sys.stderr)
         return 1
     try:
         plano = json.loads((w / "plano.json").read_text(encoding="utf-8"))
-        secoes = [x.get("secao", "") for x in plano["clipe"]["decupagem"]]
-    except (OSError, json.JSONDecodeError, KeyError):
-        secoes = [""] * len(shots)
-    if len(secoes) < len(shots):        # shot sem seção declarada entra na média
-        secoes += [""] * (len(shots) - len(secoes))
+        decupagem = plano["clipe"]["decupagem"] or []
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        decupagem = []
+    secoes = [secao_do_shot(s, decupagem) for s in shots]    # sem seção, entra na média
     ritmo = str(opts.get("ritmo") or "variado").lower()
     if ritmo not in INTENSIDADE:
         print(f"erro: ritmo '{ritmo}' não vale aqui (use: "
@@ -246,29 +246,39 @@ def _cmd_recorta(args) -> int:
         return 1
     destino = out_dir() / f"{livres[0]}-{ritmo}"
     (destino / "raw").mkdir(parents=True, exist_ok=True)
+    # O tamanho é o da MÚSICA, faixa por faixa. Somando os shots, a faixa que não
+    # tivesse aquela duração saía cortada ou com o final mudo.
+    faixas = faixas_existentes(w)
+    feitos = []
+
+    def no_ritmo(_w, faixa, saida):
+        feitos.append(recortar(shots, secoes, saida, INTENSIDADE[ritmo], _ffprobe_duracao(faixa)))
+        return feitos[-1]
     try:
-        meta = recortar(shots, secoes[:len(shots)], destino / "raw" / "clipe-sem-musica.mp4",
-                        INTENSIDADE[ritmo])
-    except RecorteError as e:
+        if not faixas:
+            feitos.append(recortar(shots, secoes, destino / "raw" / "clipe-sem-musica.mp4",
+                                   INTENSIDADE[ritmo]))
+        for f in faixas + [w / "capa.png"]:
+            if f.exists() and not (destino / f.name).exists():
+                try:
+                    os.link(f, destino / f.name)
+                except OSError:
+                    import shutil
+                    shutil.copy2(f, destino / f.name)
+        mm = montar_todas(destino, None, video_de=no_ritmo) if faixas else None
+    except (RecorteError, MontagemError) as e:
         print(f"erro: {e}", file=sys.stderr)
         return 1
-    for f in list(w.glob("faixa-*.mp3")) + [w / "capa.png"]:
-        if f.exists() and not (destino / f.name).exists():
-            try:
-                os.link(f, destino / f.name)
-            except OSError:
-                import shutil
-                shutil.copy2(f, destino / f.name)
+    meta = feitos[0]
     print(f"recorte: {meta['shots']} shots · {meta['encurtados']} encurtados, "
           f"{meta['em_slowmo']} em slowmo · planos de {meta['menor_s']:g}s a "
           f"{meta['maior_s']:g}s · {meta['cortes_por_minuto']:g} cortes/min "
           f"({meta['duracao_antes_s']:g}s → {meta['duracao_depois_s']:g}s)")
-    try:
-        mm = montar_todas(destino, destino / "raw" / "clipe-sem-musica.mp4")
+    if mm:
         print(f"clipe com música: {destino / mm['principal']} "
               f"({mm['duracao_final_s']}s) · US$ 0, nada foi gerado")
-    except Exception as e:                # sem faixa: o vídeo mudo já vale
-        print(f"(sem montar a música: {e})")
+    else:
+        print(f"sem faixa: vídeo mudo em {destino / 'raw' / 'clipe-sem-musica.mp4'}")
     return 0
 
 
