@@ -107,7 +107,7 @@ def duracao_gerada(pedida: float) -> int:
     return DURACOES_KLING[-1]
 
 
-def ajustar_duracao(arq: Path, alvo_s: float) -> Path:
+def ajustar_duracao(arq: Path, alvo_s: float, tolera: float = 0.25) -> Path:
     """Encaixa o plano gerado na duração do PLANO: corta o miolo ou estica.
 
     O corte é de graça e não some com o plano; esticar é slowmo, com o mesmo
@@ -116,7 +116,7 @@ def ajustar_duracao(arq: Path, alvo_s: float) -> Path:
     from src.recorte import LENTO_MAX, RecorteError, _refazer_shot, duracao
     try:
         atual = duracao(arq)
-        if abs(atual - alvo_s) < 0.25:
+        if abs(atual - alvo_s) < tolera:
             return arq
         alvo_s = min(alvo_s, atual * LENTO_MAX)
         tmp = arq.with_suffix(".ajustado.mp4")

@@ -58,7 +58,8 @@ def test_a_reserva_mantem_o_tempo_de_cada_shot():
     assert [(s["duracao_s"], s["duracao_final_s"]) for s in a] == [(4, 3), (7, 6.5), (12, 14)]
 
 
-def test_agnes_corta_no_tempo_do_plano(tmp_path, monkeypatch):
+@pytest.mark.parametrize("alvo", [3, 3.8])
+def test_agnes_corta_no_tempo_do_plano(tmp_path, monkeypatch, alvo):
     from providers import agnes
     from src.recorte import duracao
     (tmp_path / "raw").mkdir()
@@ -70,8 +71,8 @@ def test_agnes_corta_no_tempo_do_plano(tmp_path, monkeypatch):
     monkeypatch.setattr(agnes, "http_json", lambda url, metodo="GET", *a, **k: {"id": "1"} if metodo == "POST" else {"status": "completed", "url": "u"})
     monkeypatch.setattr(agnes, "url_do_video", lambda st: "u")
     monkeypatch.setattr(agnes.Agnes, "_headers", lambda self: {})
-    arq = agnes.Agnes({"modelos": []})._um_shot("a door", {"n": 1, "duracao_s": 4, "duracao_final_s": 3}, "1312", "736", tmp_path)
-    assert abs(duracao(arq) - 3) < 0.15
+    arq = agnes.Agnes({"modelos": []})._um_shot("a door", {"n": 1, "duracao_s": 4, "duracao_final_s": alvo}, "1312", "736", tmp_path)
+    assert abs(duracao(arq) - alvo) < 0.05
 
 
 def test_kling_nao_repaga_download_quebrado(tmp_path, monkeypatch):
