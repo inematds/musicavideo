@@ -168,7 +168,40 @@ def num_frames_para(duracao_s: float, fps: int = FPS, altura: int = 736) -> int:
     return min(8 * n + 1, teto)
 
 
+def _formato(arq) -> tuple:
+    """(codec, largura, altura, pix_fmt, fps) do vídeo; vazio se o ffprobe não ler."""
+    try:
+        return tuple(subprocess.run(["ffprobe", "-v", "quiet", "-select_streams", "v:0", "-show_entries",
+                                     "stream=codec_name,width,height,pix_fmt,r_frame_rate", "-of", "csv=p=0", str(arq)],
+                                    capture_output=True, text=True).stdout.strip().split(","))
+    except (OSError, AttributeError):
+        return ()
+
+
+def _igualar(shots: list, alvo: Path) -> list:
+    """Shots de dois motores (principal + reserva) têm tamanho e fps diferentes, e o concat por cópia sairia quebrado:
+    leva todos ao formato do primeiro. Um motor só = nada muda."""
+    formatos = [_formato(s) for s in shots]
+    lidos = {f for f in formatos if len(f) == 5}
+    if len(lidos) < 2:
+        return shots
+    _, larg, alt, _, fps = next(f for f in formatos if len(f) == 5)
+    pasta, iguais = alvo.parent / "raw" / "iguais", []
+    pasta.mkdir(exist_ok=True, parents=True)
+    for s in shots:
+        novo = pasta / Path(s).name
+        r = subprocess.run(["ffmpeg", "-y", "-i", str(s), "-an", "-vf",
+                            f"scale={larg}:{alt}:force_original_aspect_ratio=increase,crop={larg}:{alt},setsar=1,fps={fps}",
+                            "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-video_track_timescale", "15360", str(novo)],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ProviderError(f"ffmpeg não igualou {Path(s).name}: {r.stderr[-300:]}")
+        iguais.append(novo)
+    return iguais
+
+
 def concat_ffmpeg(shots: list, alvo: Path) -> Path:
+    shots = _igualar(shots, alvo)
     lista = alvo.parent / "raw" / "concat.txt"
     lista.parent.mkdir(exist_ok=True, parents=True)
     lista.write_text("".join(f"file '{s}'\n" for s in shots), encoding="utf-8")
@@ -337,6 +370,8 @@ class Agnes(Provider):
                 if _cota_diaria(e):
                     if self._proxima_conta():
                         continue          # a reserva tem o dia inteiro: sem espera
+                    if getattr(self, "_tem_reserva", False):
+                        raise             # há outro motor definido (INEMA_VIDEO_RESERVA): não dorme até a cota virar
                     espera = segundos_ate_reset(str(e))
                     print(f"agnes: COTA DIÁRIA estourada no shot {shot['n']} — "
                           f"dormindo {espera / 3600:.1f}h até o reset informado pela API",
@@ -421,6 +456,7 @@ class Agnes(Provider):
         Perder variedade num shot é aceitável; encurtar o clipe desloca TUDO
         que vem depois."""
         w, h = _resolucao_agnes(params.get("resolucao"))
+        self._tem_reserva = bool(params.get("tem_reserva"))
         reescrever = params.get("reescrever")      # injetado pelo executor (Fable)
         decupagem = params["decupagem"]
         feitos: dict[int, Path] = {}

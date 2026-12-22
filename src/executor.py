@@ -77,6 +77,37 @@ def _params_de(plano: dict, parte: str) -> dict:
     return p
 
 
+def _gerar(p: str, plano: dict, prov, modelo: dict, pars: dict, w: Path, reg: dict):
+    """Gera a parte; no clipe, se o principal falhar, usa a reserva DEFINIDA (INEMA_VIDEO_RESERVA). Sem reserva, a falha sobe.
+    Os shots já prontos ficam: a reserva só gera os que faltam."""
+    if p != "clipe":
+        return prov.gerar(modelo["id"], pars, w)
+    from src.planner import reserva_video
+    reserva, principal = reserva_video(), plano["clipe"]["motor"]
+    if reserva == principal:
+        reserva = None
+    if reserva:
+        prov_r, modelo_r = resolver_motor(reg, reserva)   # nome errado aparece antes de gastar
+        ok, motivo = prov_r.disponivel()
+        if not ok:
+            print(f"clipe: a reserva {reserva} não está disponível ({motivo}); se {principal} falhar, para")
+            reserva = None
+    try:
+        return prov.gerar(modelo["id"], {**pars, "tem_reserva": True} if reserva else pars, w)
+    except ProviderError as e:
+        if not reserva:
+            raise
+        gasta = " (gasta crédito da assinatura)" if reserva.startswith("kling:") else ""
+        print(f"clipe: {principal} falhou ({str(e)[:200]}); usando a reserva definida: {reserva}{gasta}", flush=True)
+        plano_r = {**plano, "clipe": {**plano["clipe"], "motor": reserva}}
+        try:
+            r = prov_r.gerar(modelo_r["id"], _params_de(plano_r, p), w)
+        except ProviderError as e2:
+            raise ProviderError(f"{principal} falhou ({str(e)[:200]}) e a reserva {reserva} também: {e2}") from e2
+        r.meta = {**r.meta, "motor_reserva": reserva, "falha_principal": str(e)[:300]}
+        return r
+
+
 def _reajustar_pela_faixa(w: Path, plano: dict, estado: dict) -> dict:
     """Se a faixa pronta tem duração bem diferente do que o plano chutou, o
     planejador refaz a decupagem ANTES de gerar vídeo — que é o passo caro."""
@@ -405,7 +436,7 @@ def faz(outdir, slug, partes=None, sim=False, telegram=False,
             pars = _params_de(plano, p)
             if era_erro:
                 pars["retry"] = True   # provider pode reaproveitar geração já paga
-            r = prov.gerar(modelo["id"], pars, w)
+            r = _gerar(p, plano, prov, modelo, pars, w, reg)
             if p == "clipe":
                 r = _montar_com_a_faixa(w, r, plano)
             elif p == "capa":

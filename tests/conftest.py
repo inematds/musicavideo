@@ -65,5 +65,5 @@ def plano_ok():
 def _sem_modelos_da_maquina(tmp_path, monkeypatch):
     """A suíte não depende do motor de vídeo escolhido no modelos.env desta máquina."""
     monkeypatch.setenv("INEMA_MODELOS_ENV", str(tmp_path / "sem-modelos.env"))
-    for k in ("INEMA_VIDEO_MOTOR", "INEMA_VIDEO_MODELO"):
+    for k in ("INEMA_VIDEO_MOTOR", "INEMA_VIDEO_MODELO", "INEMA_VIDEO_RESERVA"):
         monkeypatch.delenv(k, raising=False)

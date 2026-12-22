@@ -57,6 +57,20 @@ def _motor_video(so_definido: bool = False) -> str | None:
     return None if so_definido else MOTORES_DEFAULT["clipe"]
 
 
+def reserva_video() -> str | None:
+    """INEMA_VIDEO_RESERVA (ambiente ou modelos.env): 'provedor:modelo' que assume o clipe se o principal falhar ou bater no
+    limite do dia. Vazio = falhou, para e avisa. Escolher a reserva no painel (card exb, Recursos) já é a autorização do dono,
+    inclusive para o Kling, que gasta crédito (Nei, 22/12/2026: "tem de aprovar o uso no terminal ou no painel")."""
+    nome = "INEMA_VIDEO_RESERVA"
+    if nome in os.environ:
+        return os.environ[nome].strip() or None
+    try:
+        arq = Path(os.environ.get("INEMA_MODELOS_ENV") or Path.home() / ".config/inema/modelos.env")
+        return next((l.split("=", 1)[1].strip() for l in arq.read_text().splitlines() if l.startswith(nome + "=")), "") or None
+    except OSError:
+        return None
+
+
 def derivar_slug(solicitacao: str, outdir: Path) -> str:
     s = unicodedata.normalize("NFKD", solicitacao).encode("ascii", "ignore").decode()
     s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40].rstrip("-")
