@@ -1,6 +1,7 @@
 """Fase 1: monta o contexto, chama o Fable, valida e grava plano.json + PLANO.md."""
 import difflib
 import json
+import os
 import re
 import subprocess
 import unicodedata
@@ -39,6 +40,19 @@ COBERTURA_MINIMA = 0.9       # o clipe tem que cobrir ao menos 90% da faixa
 MOTORES_DEFAULT = {"musica": "kie:suno-v4.5",
                    "capa": "agnes:agnes-image-2.1-flash",
                    "clipe": "agnes:agnes-video-2.5-flash"}   # v2.0 saiu da API em 2026-10-13 (503 no channel)
+
+
+def _motor_video() -> str:
+    """Quem gera o vídeo é a variável central (Nei, 22/12/2026): INEMA_VIDEO_MOTOR e INEMA_VIDEO_MODELO, no ambiente ou no
+    ~/.config/inema/modelos.env (painel do exb). Sem elas, o padrão acima. `--motor clipe=` continua vencendo."""
+    v = {}
+    try:
+        arq = Path(os.environ.get("INEMA_MODELOS_ENV") or Path.home() / ".config/inema/modelos.env")
+        v = dict(l.split("=", 1) for l in arq.read_text().splitlines() if l.startswith("INEMA_VIDEO_"))
+    except OSError:
+        pass
+    motor, modelo = [(os.environ.get(k) or v.get(k) or "").strip() for k in ("INEMA_VIDEO_MOTOR", "INEMA_VIDEO_MODELO")]
+    return f"{motor}:{modelo}" if motor and modelo else MOTORES_DEFAULT["clipe"]
 
 
 def derivar_slug(solicitacao: str, outdir: Path) -> str:
@@ -141,7 +155,7 @@ def montar_contexto(solicitacao: str, opts: dict, outdir: Path) -> str:
         "REGRA: os campos musica.estilo.prompt_estilo, capa.prompt_imagem, capa.prompt_negativo e "
         "clipe.decupagem[].prompt DEVEM ser em INGLÊS (a API Agnes bloqueia português). "
         "conceito/descricao/letra/mood podem ser em português.",
-        "Motores default: " + json.dumps(MOTORES_DEFAULT),
+        "Motores default: " + json.dumps({**MOTORES_DEFAULT, "clipe": _motor_video()}),
         f"DURAÇÃO: o clipe DEVE cobrir a música INTEIRA. A faixa terá ~{_dur_alvo(opts)}s, "
         f"então a soma de duracao_s ≈ essa duração (~{_n_shots_alvo(opts)} shots). "
         f"Um clipe mais curto que a música é REJEITADO na validação. Distribua os shots "
@@ -372,7 +386,7 @@ def _impor_idioma_no_estilo(plano: dict, idioma: str) -> None:
 def _impor_deterministicos(plano: dict, slug: str, solicitacao: str, opts: dict) -> dict:
     plano.update({"schema_version": "1", "slug": slug, "criado_em": _agora(),
                   "solicitacao": solicitacao, "pesquisa": bool(opts.get("pesquisa_md"))})
-    for parte, motor in MOTORES_DEFAULT.items():
+    for parte, motor in {**MOTORES_DEFAULT, "clipe": _motor_video()}.items():
         plano.setdefault(parte, {}).setdefault("motor", motor)
     for parte, motor in (opts.get("motor") or {}).items():
         plano[parte]["motor"] = motor
