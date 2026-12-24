@@ -463,6 +463,17 @@ header{padding:20px 22px 0;position:sticky;top:0;background:var(--bg);z-index:5}
 h1{margin:0 0 12px;font-size:19px;letter-spacing:.5px}
 h1 span{color:var(--amb)}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* Filtro por tipo: a MESMA pergunta do selo da capa ("subiu ou não?"), agora do
+   lado de fora, para ver só o que está numa etapa. Some na aba de análises,
+   que não tem nuvem. */
+#filtros{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 0 2px}
+#filtros[hidden]{display:none}
+#filtros b{color:var(--dim);font-size:12px;font-weight:400;margin-right:2px}
+button.ft{background:transparent;cursor:pointer;font:inherit;font-size:12px;
+padding:4px 11px;border-radius:99px;color:var(--dim);border:1px solid var(--linha)}
+button.ft:hover{border-color:var(--amb);color:var(--txt)}
+button.ft[aria-pressed=true]{color:#1a1206;background:var(--amb);border-color:var(--amb);font-weight:600}
+button.ft i{font-style:normal;opacity:.65;margin-left:5px}
 /* Os selos ficam SOBRE a capa: a versão à esquerda, o clipe à direita. */
 .card{position:relative}
 .selos{position:absolute;top:8px;left:8px;right:8px;z-index:2;display:flex;gap:6px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;pointer-events:none}
@@ -585,13 +596,20 @@ a{color:var(--amb)}
 <button class="tab" data-f="analisevideo" aria-selected="false">análises de vídeo</button>
 <input id="q" placeholder="buscar por título, tag, gênero, look, resumo…">
 <span id="conta" class="meta"></span>
-</div></header>
+</div>
+<div id="filtros"></div></header>
 <div id="grade"></div>
 <dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button id="fecha">fechar</button></div>
 <div class="db" id="dc"></div></dialog>
 <script>
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let DADOS={musicavideo:[],analisevideo:[]},aba="musicavideo";
+let DADOS={musicavideo:[],analisevideo:[]},aba="musicavideo",filtro="todos";
+// O tipo de um card É o seu estado de nuvem — e ele mora na FAIXA quando há
+// faixa (é a faixa que sobe), como no selo da capa. Um só lugar decide isso,
+// para o filtro nunca discordar do que o card mostra.
+const TIPOS=[["todos","todos"],["publicado","na nuvem"],["aprovado","na fila"],
+             ["subindo","subindo"],["local","local"]];
+function tipoDe(m){return (m.f?m.f.nuvem:m.x.nuvem)||"local"}
 const grade=document.getElementById("grade"),dlg=document.getElementById("dlg");
 function alvo(){const q=document.getElementById("q").value.toLowerCase().trim();
  let l=DADOS[aba]||[];
@@ -694,8 +712,20 @@ function nuvemToggle(b,depois){const em=b.dataset.em;
    return fetch("__dados.json").then(r=>r.json()).then(d=>{DADOS=d;pinta();
      if(depois)depois(d)})})
   .catch(e=>{b.disabled=false;b.textContent=antes+" (falhou)"})}
+// Os botões do filtro trazem a CONTA de cada tipo — vazio é resposta: dá para
+// ver que não há nada "na fila" sem precisar clicar para descobrir.
+function pintaFiltros(todos){const box=document.getElementById("filtros");
+ box.hidden=aba!=="musicavideo";
+ if(box.hidden){box.innerHTML="";return}
+ box.innerHTML=`<b>tipo</b>`+TIPOS.map(([k,r])=>{
+  const n=k==="todos"?todos.length:todos.filter(m=>tipoDe(m)===k).length;
+  return `<button class=ft data-t="${k}" aria-pressed="${filtro===k}">${E(r)}<i>${n}</i></button>`}).join("");
+ box.querySelectorAll(".ft").forEach(b=>b.onclick=()=>{filtro=b.dataset.t;pinta()})}
 function pinta(){const bruto=alvo();
- const l=aba==="musicavideo"?musicas(bruto):bruto;
+ const todos=aba==="musicavideo"?musicas(bruto):bruto;
+ const l=aba==="musicavideo"&&filtro!=="todos"
+  ?todos.filter(m=>tipoDe(m)===filtro):todos;
+ pintaFiltros(todos);
  grade.innerHTML=l.length?"":`<div class=vazio>nada por aqui ainda.</div>`;
  document.getElementById("conta").textContent=aba==="musicavideo"
   ?`${l.length} músicas · ${bruto.length} produções`:`${l.length} análises`;

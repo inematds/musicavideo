@@ -3,6 +3,14 @@
 Semver `vX.XX.YY`: patch incrementa o último; recurso incrementa o do meio e
 carrega o último; major zera o resto.
 
+## 2.4.3 — 2026-09-01
+
+- **Filtro por tipo no painel.** Abaixo das abas, uma fila de botões —
+  `todos`, `na nuvem`, `na fila`, `subindo`, `local` — cada um com a conta do
+  que há naquele estado. O tipo é o mesmo estado de nuvem que o selo da capa já
+  mostra (lido da faixa quando há faixa), então filtro e selo nunca discordam.
+  Só aparece na aba de clipes & músicas; as análises não têm nuvem.
+
 ## 2.3.3 — 2026-08-28
 
 - **Variante não oferece mais botão de nuvem.** Ao herdar o `MVD#` do pai
