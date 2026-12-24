@@ -224,10 +224,12 @@ máquina.
 **Passos:**
 
 1. Guarda o vídeo cru dos shots em `raw/clipe-sem-musica.mp4`.
-2. Mede vídeo e faixa com `ffprobe`.
-3. Troca o áudio ambiente dos shots pela faixa, com fade-out de 2 s.
-4. Vídeo mais curto que a música? `--completo` repete o vídeo em loop até a faixa acabar. Vídeo mais longo? a música toca até o fim e o resto fica em silêncio (`apad`), sem cortar imagem.
-5. Se a faixa ainda não existir, avisa e entrega o clipe com o áudio dos shots — e diz para rodar `monta` depois.
+2. Para **cada faixa**, mede a duração (`ffprobe`) e a batida (`librosa`, do venv do inemavox; `src/batida.py`).
+3. Encaixa os shots do disco na faixa (`src/encaixe.py`): o clipe fica do tamanho exato dela e cada corte vai para a batida mais próxima. Sobrou vídeo, cada plano perde um pouco e fica o miolo. Faltou, entram reprises: planos do próprio clipe, espelhados e mais fechados, na segunda metade. A folga para achar a batida é de até 6% mais lento por plano.
+4. Troca o áudio ambiente pela faixa. Ela toca até o fim, sem fade por cima, e o índice do mp4 vai para o começo do arquivo.
+5. Sem shots no disco (produção antiga, vídeo trazido de fora), ou se o encaixe falhar, vale o vídeo único: repete até a música acabar, ou acaba junto com ela. `--completo` ficou aceito por compatibilidade: a música sempre toca inteira.
+   Os clipes novos só substituem os antigos depois que todos ficaram prontos.
+6. Se a faixa ainda não existir, avisa e entrega o clipe com o áudio dos shots — e diz para rodar `monta` depois.
 
 ---
 

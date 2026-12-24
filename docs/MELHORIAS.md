@@ -384,11 +384,6 @@ no cálculo, não depois. E a validação é FECHADA (`esquemas.py`: campo
 desconhecido = erro): o campo de ligação entre `n` e `n+1` exige tocar
 `validar_plano` junto. Custo: CPU local, minutos.
 
-**c) Corte no beat.** O `bpm` já está no plano e nas referências. Barato:
-quantizar `duracao_s` a múltiplos de `60/bpm` — sem dependência nova, sem custo.
-Caro e certo: detectar o beat do MP3 (librosa/aubio) e ancorar os cortes na
-grade real — dependência nova, US$ 0, e só faz sentido depois de (a).
-
 **d) Ponte de referências.** Endossado o passo 1 já descrito acima (repassar
 `tipos_de_transicao`, `match_cut`, `corte_no_beat`, `slowmo/speedramp`): é a
 mudança menor de maior efeito, porque troca adjetivo por exemplo medido.
@@ -405,8 +400,7 @@ duração da música. Cortes curtos ⇒ mais chamadas, mesma metragem.
 1. durações variáveis + repasse da montagem nas referências (só prompt/planner,
    US$ 0, sem tocar em render);
 2. campo de ligação por par de shots + render com efeito só onde declarado
-   (re-encode localizado, compensando o overlap na sincronia);
-3. beat-grid do áudio.
+   (re-encode localizado, compensando o overlap na sincronia).
 
 **Boa prática, e coerente com a correção do dono:** corte seco no beat é o padrão
 de videoclipe profissional; efeito entra quando ele É a conexão (troca de seção,
@@ -465,21 +459,3 @@ O que falta decidir/fazer:
    exigem ou um sufixo (`<slug>-f1`, `<slug>-f2`) ou o card virar duas peças.
 3. Título no YouTube: duas faixas com o mesmo nome competem entre si. Precisa
    de diferenciação (v1/v2, ou títulos escritos pelo planejador para cada uma).
-
-### E a ideia que vale mais que a duplicação
-
-> *"até podemos pensar que o videoclipe pode ser montado de forma diferente com
-> os mesmos shots feitos."*
-
-Isso já é possível HOJE, e de graça: o `recorta` monta ritmo diferente sobre o
-mesmo material, e o `ritmo-kling` mostrou que dá para tirar 44 planos de 20
-tomadas cortando em pontos diferentes. Então a segunda faixa não precisa levar
-o MESMO clipe — pode levar **outra montagem do mesmo material**: outra ordem,
-outro ritmo, outros trechos das mesmas tomadas.
-
-Duas peças que dividem o custo de geração e não parecem a mesma coisa. É o
-melhor uso do material já pago, e não depende de crédito nenhum — só de corte.
-
-Ponto a resolver: as faixas têm durações diferentes (185s e 191s no MVD
-gaúcho), então cada montagem tem seu próprio total — que é justamente o que o
-`recortar(total_s=...)` já sabe fazer.

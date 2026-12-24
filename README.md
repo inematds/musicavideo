@@ -60,7 +60,10 @@ câmera, descrição e prompt próprio para cada um. Mais shots nos refrões. E 
 **casados com a música** por ffmpeg. Sai um clipe, não três arquivos soltos.
 
 **Faz o clipe com as duas músicas** — o Suno entrega duas faixas pelo mesmo
-preço, então o mesmo vídeo é casado com cada uma: `clipe-1.mp4` e `clipe-2.mp4`.
+preço, com durações diferentes, então cada uma ganha a sua montagem dos mesmos
+planos: `clipe-1.mp4` e `clipe-2.mp4`. Cada clipe tem o tamanho exato da faixa, a
+música toca até o fim, e cada corte procura a batida mais próxima dela. Faltou vídeo, um plano do
+próprio clipe volta espelhado mais adiante; sobrou, cada plano perde um pouco.
 `clipe.mp4` é a versão da faixa aprovada — trocar de faixa depois (`aprova
 <slug> musica --faixa 2`) só reaponta, sem re-render e sem custo.
 

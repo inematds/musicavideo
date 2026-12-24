@@ -617,7 +617,16 @@ def _gerar_plano(solicitacao, slug, opts, outdir, chamar_llm, slug_dado) -> dict
                     f"Use `ajusta {slug} <parte> \"...\" --refaz` para refazer só uma parte.")
     reg = carregar_registry()
     prompt = montar_contexto(solicitacao, opts, outdir)
-    plano = _impor_deterministicos(_extrair_json(chamar_llm(prompt)), slug, solicitacao, opts)
+    texto = chamar_llm(prompt)
+    try:
+        bruto = _extrair_json(texto)
+    except ValueError as e:
+        # JSON torto também merece a segunda chance. Ela só existia para erro de
+        # CONTEÚDO, e uma vírgula a mais matava o plano inteiro (MVD#179).
+        bruto = _extrair_json(chamar_llm(
+            f"{prompt}\n\nSUA RESPOSTA ANTERIOR NÃO ERA UM JSON VÁLIDO ({e}). "
+            f"Responda de novo, só com o JSON completo do plano."))
+    plano = _impor_deterministicos(bruto, slug, solicitacao, opts)
     erros = _validar_tudo(plano, reg)
     if erros:   # 1 retry devolvendo os erros ao planejador
         texto = chamar_llm(prompt + "\n\nSEU JSON ANTERIOR TINHA ERROS, corrija:\n- "
