@@ -3,6 +3,16 @@
 Semver `vX.XX.YY`: patch incrementa o último; recurso incrementa o do meio e
 carrega o último; major zera o resto.
 
+## 2.5.3 — 2026-12-24
+
+- **Cada faixa ganha o seu clipe.** O vídeo sai do tamanho exato da música e cortado
+  na batida dela. Falta imagem: planos do próprio clipe voltam espelhados e mais
+  fechados, nunca em câmera lenta. Antes as duas faixas recebiam o mesmo vídeo, e
+  57 de 106 versões cortavam a música ou terminavam mudas.
+- O plano que volta com JSON torto ganha uma segunda chance, e o reajuste pela
+  duração da faixa também.
+- Clipe com o índice no começo do arquivo: abre sem esperar o download.
+
 ## 2.4.3 — 2026-09-01
 
 - **Filtro por tipo no painel.** Abaixo das abas, uma fila de botões —

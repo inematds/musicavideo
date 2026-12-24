@@ -154,7 +154,7 @@ def que_cabem(planos: list[Plano], total: float) -> list[Plano]:
     for c in range(cabem, n):
         ficam = [planos[round(k * (n - 1) / (c - 1))] for k in range(c)] if c > 1 else \
                 [max(planos, key=lambda p: p.dur)]
-        if sum(_alcance(p) for p in ficam) >= math.ceil(total * FPS):
+        if sum(_alcance(p) for p in ficam) >= round(total * FPS):      # o alvo de `pontos_de_corte`
             return ficam
     return list(planos)
 

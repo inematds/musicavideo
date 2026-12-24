@@ -122,6 +122,13 @@ def test_o_limite_de_6_por_cento_vale_ate_nos_casos_extremos(quantos, dur, total
             assert y - x <= p.dur * ESTICA_MAX + 1 / FPS
 
 
+def test_a_conta_de_quantos_cabem_usa_o_mesmo_alvo_dos_cortes():
+    """73 planos de um quadro para 3,01 s: a música tem 72 quadros, e exigir 73 travava a montagem."""
+    planos = [Plano(Path(f"s{i}"), 1 / FPS) for i in range(73)]
+    ficam = que_cabem(com_reprises(planos, 3.01), 3.01)
+    assert len(ficam) == 72 and len(pontos_de_corte([p.dur for p in ficam], 3.01)) == 72
+
+
 def test_tirar_planos_nao_deixa_menos_imagem_que_musica():
     """Shots de 1, 5 e 1 s para 3 s: sobravam os dois de 1 s, 50% mais lentos."""
     planos = [Plano(Path(f"s{i}"), d) for i, d in enumerate((1.0, 5.0, 1.0))]
